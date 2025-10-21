@@ -1,9 +1,7 @@
 import java.security.SecureRandom;
-import java.util.Arrays;
 import java.util.Base64;
 import de.mkammerer.argon2.Argon2;
 import de.mkammerer.argon2.Argon2Factory;
-import io.github.cdimascio.dotenv.Dotenv;
 
 public class PasswordUtils {
     public static SecureRandom secureRandom =  new SecureRandom();
@@ -12,6 +10,7 @@ public class PasswordUtils {
         String password = "password";
         String salt = generateSalt(50);
         String hashedPassword = hashPassword(password, salt);
+        System.out.println("Salt "+salt);
         System.out.println("Hashed password "+hashedPassword);
         System.out.println("Verify hash "+verifyPassword(password, salt, hashedPassword));
     }
