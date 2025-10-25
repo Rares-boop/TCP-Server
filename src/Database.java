@@ -1,3 +1,4 @@
+import chat.User;
 import io.github.cdimascio.dotenv.Dotenv;
 
 import java.math.BigInteger;
@@ -22,6 +23,8 @@ public class Database {
         createTableMessages();*/
         /*insertUser("user1","$argon2i$v=19$m=65536,t=3,p=2$ryHhVPoar5wPMpBAdGCfXg$/VpbEnvKt2wCNMK58uyNomrYgs8gvK0KLZ8b51Gf38U",
                 "2VbHHVOhQajLbIJss2FkwzZOyMkXW6BCzkrD4Nue+QtwLPBN8/wsHjTaB1+JNPqcYyc=", System.currentTimeMillis());*/
+        /*insertUser("user2","$argon2i$v=19$m=65536,t=3,p=2$1mrykwhmGo6va01bp45C1w$FV4ChiR+Y31WuhAyjUFdftIRxhuWIMb88e+ivK5Xur0",
+                "1i4Y6GRQqzkyE9A6B7NtrlRXy1/gqjuBe8FPnCdWKcxNy3cewFX+1sbTK3pfvsM8vI4=", System.currentTimeMillis());*/
         selectUsers();
     }
 
@@ -91,6 +94,38 @@ public class Database {
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public static User selectUserByUsername(String usernameData){
+        User userData = null;
+
+        String query = """
+                SELECT id, username, password_hash, salt, created_at
+                FROM USERS WHERE username = ?;
+               """;
+
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setString(1,usernameData);
+            ResultSet rs = ps.executeQuery();
+
+            if (rs.next()){
+
+                int id = rs.getInt("id");
+                String username = rs.getString("username");
+                String passwordHash = rs.getString("password_hash");
+                String salt = rs.getString("salt");
+                long createdAt = rs.getLong("created_at");
+
+                userData = new User(id, username, passwordHash, salt, createdAt);
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+
+        return userData;
     }
 
     public static void createTableUserLogs(){
