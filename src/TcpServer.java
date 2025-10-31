@@ -22,6 +22,7 @@ public class TcpServer {
                 new Thread(()->handleLogin(clientSocket)).start();
             }
         } catch (IOException e) {
+            System.out.println("CATCH TCP SERVER");
             throw new RuntimeException(e);
         }
     }
@@ -50,10 +51,25 @@ public class TcpServer {
                 }
             }
 
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException(e);
+        } catch (IOException | ClassNotFoundException e) {
+            System.out.println("Client disconnected or reset connection: " + handler.user.getUsername());
+        }
+        finally {
+            try {
+                in.close();
+            } catch (Exception ignored) {}
+            try {
+                out.close();
+            } catch (Exception ignored) {}
+            try {
+                socket.close();
+            } catch (Exception ignored) {}
+
+            synchronized (clients) {
+                clients.remove(handler);
+            }
+
+            System.out.println("Cleaned up connection for user " + handler.user.getUsername());
         }
     }
 
@@ -83,14 +99,22 @@ public class TcpServer {
                     System.out.println("Extern password hash " + PasswordUtils.hashPassword(password, user.getSalt()));
                 }
 
-
-
                 if (user == null) {
                     out.writeObject(response);
                     out.flush();
                 } else {
                     if (usernameCheck.equals(user.getUsername())) {
                         if (PasswordUtils.verifyPassword(password, user.getSalt(), user.getPasswordHash())) {
+                            ClientHandler existing = clients.stream().filter(entry->entry.user.getUsername().equals(usernameCheck))
+                                    .findFirst().orElse(null);
+
+                            if(existing!=null){
+                                response = "User already logged ";
+                                out.writeObject(response);
+                                out.flush();
+                                return;
+                            }
+
                             //trimitere informatii user
                             out.writeObject(user);
                             out.flush();
@@ -113,10 +137,8 @@ public class TcpServer {
                 }
             }
 
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException(e);
+        } catch (IOException | ClassNotFoundException e) {
+            System.out.println("Client disconnected or reset connection: guest user");
         }
     }
 
