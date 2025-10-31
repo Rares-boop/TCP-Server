@@ -16,7 +16,7 @@ public class TcpServer {
     }
 
     public static void tcpServer(){
-        try(ServerSocket serverSocket = new ServerSocket(5555)){
+        try(ServerSocket serverSocket = new ServerSocket(15555)){
             while (true){
                 Socket clientSocket = serverSocket.accept();
                 new Thread(()->handleLogin(clientSocket)).start();
@@ -26,7 +26,8 @@ public class TcpServer {
         }
     }
 
-    public static void handleClient(Socket socket, ClientHandler handler){
+    public static void handleClient(ClientHandler handler){
+         Socket socket = handler.socket;
          ObjectOutputStream out = handler.out;
          ObjectInputStream in = handler.in;
         try{
@@ -61,6 +62,7 @@ public class TcpServer {
         ObjectInputStream in = null;
         try{
             out = new ObjectOutputStream(socket.getOutputStream());
+            out.flush();
             in = new ObjectInputStream(socket.getInputStream());
 
             System.out.println("CLIENT TRYING TO CONNECT "+socket.getInetAddress());
@@ -96,7 +98,7 @@ public class TcpServer {
                             //adaugare in client handler
                             ClientHandler handler = new ClientHandler(user, out, in, socket, user.getId());
                             clients.add(handler);
-                            new Thread(() -> handleClient(socket, handler)).start();
+                            new Thread(() -> handleClient(handler)).start();
 
                             break;
 
