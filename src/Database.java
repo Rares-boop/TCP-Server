@@ -212,5 +212,26 @@ public class Database {
             throw new RuntimeException(e);
         }
     }
+
+    public static void insertMessage(byte[] content, long timestamp, int senderId, int groupId){
+        String query = """
+                INSERT INTO MESSAGES(content, log_timestamp, id_sender, id_group)
+                VALUES(?,?,?,?);
+                """;
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setBytes(1, content);
+            ps.setLong(2, timestamp);
+            ps.setInt(3, senderId);
+            ps.setInt(4, groupId);
+
+            ps.executeUpdate();
+            System.out.println("Message inserted sucessfully ");
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
 }
 

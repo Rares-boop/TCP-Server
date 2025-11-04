@@ -3,6 +3,7 @@ import chat.User;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.net.PasswordAuthentication;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
@@ -19,7 +20,27 @@ public class TcpServer {
         try(ServerSocket serverSocket = new ServerSocket(15555)){
             while (true){
                 Socket clientSocket = serverSocket.accept();
-                new Thread(()->handleLogin(clientSocket)).start();
+                ObjectOutputStream out =null;
+                ObjectInputStream in = null;
+                try{
+                    out = new ObjectOutputStream(clientSocket.getOutputStream());
+                    in = new ObjectInputStream(clientSocket.getInputStream());
+
+                    String request = (String)in.readObject();
+
+                    if(request.equalsIgnoreCase("GET_LOGIN")){
+                        ObjectOutputStream finalOut = out;
+                        ObjectInputStream finalIn = in;
+                        new Thread(()->handleLogin(clientSocket, finalOut, finalIn)).start();
+                    }
+                    else if(request.equalsIgnoreCase("GET_REGISTER")){
+                        ObjectOutputStream finalOut1 = out;
+                        ObjectInputStream finalIn1 = in;
+                        new Thread(()->handleRegister(clientSocket, finalOut1, finalIn1)).start();
+                    }
+                } catch (ClassNotFoundException e) {
+                    throw new RuntimeException(e);
+                }
             }
         } catch (IOException e) {
             System.out.println("CATCH TCP SERVER");
@@ -34,7 +55,6 @@ public class TcpServer {
         try{
 
             System.out.println("Clint conectat ");
-
 
             while (true){
                 byte[] msg = (byte[])in.readObject();
@@ -73,13 +93,14 @@ public class TcpServer {
         }
     }
 
-    public static void handleLogin(Socket socket){
-        ObjectOutputStream out = null;
-        ObjectInputStream in = null;
+    public static void handleLogin(Socket socket, ObjectOutputStream out,
+                                   ObjectInputStream in){
+//        ObjectOutputStream out = null;
+//        ObjectInputStream in = null;
         try{
-            out = new ObjectOutputStream(socket.getOutputStream());
-            out.flush();
-            in = new ObjectInputStream(socket.getInputStream());
+//            out = new ObjectOutputStream(socket.getOutputStream());
+//            out.flush();
+//            in = new ObjectInputStream(socket.getInputStream());
 
             System.out.println("CLIENT TRYING TO CONNECT "+socket.getInetAddress());
 
@@ -139,6 +160,52 @@ public class TcpServer {
 
         } catch (IOException | ClassNotFoundException e) {
             System.out.println("Client disconnected or reset connection: guest user");
+        }
+    }
+
+    public static void handleRegister(Socket socket, ObjectOutputStream out,
+                                      ObjectInputStream in){
+        try{
+            System.out.println("CLIENT TRYING TO REGISTER "+socket.getInetAddress());
+
+            while (true) {
+                String response = "Username is already in use";
+                String newCredentials = (String) in.readObject();
+
+                String newUser = newCredentials.split(",")[0];
+                String newPassword = newCredentials.split(",")[1];
+
+                //check username
+                User userData = Database.selectUserByUsername(newUser);
+
+                if (userData != null) {
+                    out.writeObject(response);
+                    out.flush();
+
+                    return;
+                }
+                else{
+                    String newSalt = PasswordUtils.generateSalt(50);
+                    String newHashedPassword = PasswordUtils.hashPassword(newPassword, newSalt);
+                    Database.insertUser(newUser, newHashedPassword, newSalt, System.currentTimeMillis());
+
+                    userData = Database.selectUserByUsername(newUser);
+
+                    out.writeObject(userData);
+                    out.flush();
+
+                    ClientHandler handler = new ClientHandler(userData, out, in, socket, userData.getId());
+                    clients.add(handler);
+                    new Thread(()->handleClient(handler)).start();
+
+                    break;
+                }
+            }
+
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        } catch (ClassNotFoundException e) {
+            throw new RuntimeException(e);
         }
     }
 
