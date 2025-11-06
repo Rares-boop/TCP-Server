@@ -1,3 +1,6 @@
+import chat.GroupChat;
+import chat.GroupMember;
+import chat.Message;
 import chat.User;
 import io.github.cdimascio.dotenv.Dotenv;
 
@@ -6,6 +9,8 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public class Database {
@@ -171,6 +176,48 @@ public class Database {
         }
     }
 
+    public static List<GroupMember> selectAllGroupMembers(){
+        List<GroupMember> groupMembers = new ArrayList<>();
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        var stmt = connection.createStatement()){
+
+            String query = "SELECT * FROM GROUP_MEMBERS";
+            ResultSet rs = stmt.executeQuery(query);
+
+            while (rs.next()){
+                int userId = rs.getInt(1);
+                int groupId = rs.getInt(2);
+
+                groupMembers.add(new GroupMember(userId, groupId));
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return groupMembers;
+    }
+
+    public static List<GroupMember> selectGroupMembersByUserId(int userId){
+        List<GroupMember> currentUserGroupMembers = new ArrayList<>();
+        String query = "SELECT * FROM GROUP_MEMBERS WHERE id_user=?";
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1,userId);
+            ResultSet rs = ps.executeQuery();
+
+            while (rs.next()){
+                int userIdDatabase = rs.getInt(1);
+                int groupId = rs.getInt(2);
+
+                currentUserGroupMembers.add(new GroupMember(userIdDatabase, groupId));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return currentUserGroupMembers;
+    }
+
     public static void createTableGroupChats(){
         try(var connection = DriverManager.getConnection(connString, user, password);
         var stmt = connection.createStatement()){
@@ -188,6 +235,55 @@ public class Database {
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public static List<GroupChat> selectAllGroupChats(){
+        List<GroupChat> groupChats = new ArrayList<>();
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        var stmt = connection.createStatement()){
+
+            String query = "SELECT * FROM GROUP_CHATS";
+            ResultSet rs = stmt.executeQuery(query);
+
+            while (rs.next()){
+                int id = rs.getInt(1);
+                String name = rs.getString(2);
+                byte[] aesKey = rs.getBytes(3);
+
+                groupChats.add(new GroupChat(id, name, aesKey));
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return groupChats;
+    }
+
+    public static List<GroupChat> selectGroupChatsByUserId(int userId){
+        List<GroupChat> currentUserGroupChats = new ArrayList<>();
+        String query = """
+                SELECT GROUP_CHATS.id, GROUP_CHATS.name, GROUP_CHATS.aes_key
+                FROM GROUP_CHATS JOIN GROUP_MEMBERS ON
+                GROUP_CHATS.id = GROUP_MEMBERS.id_group
+                WHERE id_user=?""";
+
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1, userId);
+            ResultSet rs = ps.executeQuery();
+
+            while (rs.next()){
+                int id = rs.getInt(1);
+                String name = rs.getString(2);
+                byte[] aesKey = rs.getBytes(3);
+
+                currentUserGroupChats.add(new GroupChat(id, name, aesKey));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return currentUserGroupChats;
     }
 
     public static void createTableMessages(){
@@ -232,6 +328,30 @@ public class Database {
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public static List<Message> selectMessagesByGroup(int groupId){
+        List<Message> groupMessages = new ArrayList<>();
+        String query = "SELECT * FROM MESSAGES WHERE id_group=?";
+
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+            ps.setInt(1,groupId);
+            ResultSet rs = ps.executeQuery();
+
+            while (rs.next()){
+                int id = rs.getInt(1);
+                byte[] content = rs.getBytes(2);
+                long timestamp = rs.getLong(3);
+                int senderId = rs.getInt(4);
+                int groupIdDatabase = rs.getInt(5);
+
+                groupMessages.add(new Message(id, content, timestamp, senderId, groupIdDatabase));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return groupMessages;
     }
 }
 
