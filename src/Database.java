@@ -218,6 +218,47 @@ public class Database {
         return currentUserGroupMembers;
     }
 
+    public static void insertGroupMember(int groupId, int userId){
+        String query = """
+                INSERT INTO GROUP_MEMBERS(id_group, id_user) VALUES(?, ?)""";
+
+        try(var connection=DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1,groupId);
+            ps.setInt(2, userId);
+
+            ps.executeUpdate();
+            System.out.println("GROUP MEMBER INSERTED "+userId);
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static List<GroupMember> selectGroupMembersByChatId(int groupId){
+        List<GroupMember> currentChatGroupMembers = new ArrayList<>();
+        String query = """
+                SELECT id_group, id_user FROM GROUP_MEMBERS WHERE id_group = ?""";
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1, groupId);
+            ResultSet rs = ps.executeQuery();
+
+            while (rs.next()){
+                int groupIdDatabase = rs.getInt(1);
+                int userId = rs.getInt(2);
+
+                currentChatGroupMembers.add(new GroupMember(groupIdDatabase, userId));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+
+        return  currentChatGroupMembers;
+    }
+
     public static void createTableGroupChats(){
         try(var connection = DriverManager.getConnection(connString, user, password);
         var stmt = connection.createStatement()){
@@ -284,6 +325,23 @@ public class Database {
             throw new RuntimeException(e);
         }
         return currentUserGroupChats;
+    }
+
+    public static void insertGroupChat(String name, byte[] aesKey){
+        String query = """
+                INSERT INTO GROUP_CHATS(name, aes_key) VALUES(?, ?)""";
+        try(var connection =DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setString(1, name);
+            ps.setBytes(2, aesKey);
+
+            ps.executeUpdate();
+            System.out.println("GROUP CHAT INSERTED "+name);
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public static void createTableMessages(){
