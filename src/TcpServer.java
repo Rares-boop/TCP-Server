@@ -17,8 +17,6 @@ import java.util.HexFormat;
 import java.util.List;
 
 public class TcpServer {
-    public static List<GroupChat> groupChats = Database.selectAllGroupChats();
-    public static List<GroupMember> groupMembers = Database.selectAllGroupMembers();
     public static void main(String[] args){
         System.out.println("DA");
         new Thread(TcpServer::tcpServer).start();
@@ -56,51 +54,6 @@ public class TcpServer {
         }
     }
 
-    /*public static void handleClient(ClientHandler handler){
-         Socket socket = handler.socket;
-         ObjectOutputStream out = handler.out;
-         ObjectInputStream in = handler.in;
-        try{
-
-            System.out.println("Clint conectat ");
-
-            while (true){
-                byte[] msg = (byte[])in.readObject();
-                System.out.println("Received from client " + handler.id + ": " +
-                        HexFormat.of().formatHex(msg));
-
-                synchronized (clients){
-                    for(var c : clients){
-                        if(c.user.getId()!=handler.id){
-                            c.out.writeObject(msg);
-                            c.out.flush();
-                        }
-                    }
-                }
-            }
-
-        } catch (IOException | ClassNotFoundException e) {
-            System.out.println("Client disconnected or reset connection: " + handler.user.getUsername());
-        }
-        finally {
-            try {
-                in.close();
-            } catch (Exception ignored) {}
-            try {
-                out.close();
-            } catch (Exception ignored) {}
-            try {
-                socket.close();
-            } catch (Exception ignored) {}
-
-            synchronized (clients) {
-                clients.remove(handler);
-            }
-
-            System.out.println("Cleaned up connection for user " + handler.user.getUsername());
-        }
-    }*/
-
     public static void handleClient(ClientHandler handler, GroupChat currentChat,
                                     List<GroupMember> currentMembers){
 
@@ -120,7 +73,6 @@ public class TcpServer {
         try{
             System.out.println("Clint conectat " + handler.id);
 
-            //group member friend iese null a daca user 2 nu e conectat nu il vede merge
             GroupMember friend = currentMembers.stream().filter(member ->
                     Integer.compare(member.getUserId(), handler.id) != 0).findFirst().orElse(null);
 
@@ -145,21 +97,15 @@ public class TcpServer {
                 out.flush();
             }
 
-            //aici se sparge stram ul momentan
             System.out.println("--WAITING FOR RESPONSE--");
-            /*response = in.readObject();
-            System.out.println("RESPONSE "+response);
-            if (((String) response).equalsIgnoreCase("OK")) {
-                System.out.println("CLIENT RECEIVED MESSAGES " + handler.id);
-            }*/
 
             while (true) {
                 byte[] msg = (byte[]) in.readObject();
                 System.out.println("Received from client " + handler.id + ": " +
                         HexFormat.of().formatHex(msg));
 
-                /*Database.insertMessage(msg, System.currentTimeMillis(), handler.id,
-                        currentChat.getId());*/
+                Database.insertMessage(msg, System.currentTimeMillis(), handler.id,
+                        currentChat.getId());
 
                 synchronized (clients) {
                     for (var c : clients) {
@@ -180,10 +126,9 @@ public class TcpServer {
 
     public static void handleConversations(ClientHandler handler){
         List<GroupChat> currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
-        //ba trebuie sa fii foarte destept sa faci asa ceva
-        List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
+        //List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
 
-        System.out.println("ENTERING HANDLE CONVERSATIONS...");
+        System.out.println("--ENTERING HANDLE CONVERSATIONS--");
 
         //test list sending
         /*byte[] aesKey = (new SecureRandom()).generateSeed(20);
@@ -212,15 +157,14 @@ public class TcpServer {
 
                 System.out.println("RESPONSE FROM USER "+response);
 
-                out.writeObject(currentUserGroupMembers);
+                /*out.writeObject(currentUserGroupMembers);
                 out.flush();
 
-                System.out.println("SENDING LIST GROUP MEMBERS "+currentUserGroupMembers.size());
+                System.out.println("SENDING LIST GROUP MEMBERS "+currentUserGroupMembers.size());*/
             }
 
-            //requesting a conversation
 
-            System.out.println("ENTERING REQUEST CONVERSATION ");
+            System.out.println("----REQUEST CONVERSATION----");
 
             System.out.println("WAITING for GET_CONVERSATION from client " + handler.id);
             request = in.readObject();
@@ -270,123 +214,9 @@ public class TcpServer {
         }
     }
 
-    /*public static void handleConversations(ClientHandler handler){
-        List<GroupChat> currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
-        List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
-
-        Socket socket = handler.socket;
-        ObjectOutputStream out = handler.out;
-        ObjectInputStream in = handler.in;
-
-        try {
-            // 1) Așteaptă GET_CONVERSATIONS
-            Object request = in.readObject();
-            if (request instanceof String && ((String) request).equalsIgnoreCase("GET_CONVERSATIONS")) {
-                out.writeObject(currentUserGroupChats);
-                out.flush();
-
-                Object confirm = in.readObject(); // client trimite "OK" sau altceva
-                // optional: validați confirm
-
-                out.writeObject(currentUserGroupMembers);
-                out.flush();
-            } else {
-                // request neașteptat -> ieși
-                return;
-            }
-
-            // 2) Așteaptă GET_CONVERSATION (o singură dată)
-            request = in.readObject();
-            if (request instanceof String) {
-                String[] parts = ((String) request).split(",");
-                if (parts.length >= 2 && parts[0].equalsIgnoreCase("GET_CONVERSATION")) {
-                    int groupId = Integer.parseInt(parts[1].trim());
-
-                    GroupChat currentGroupChat = currentUserGroupChats.stream()
-                            .filter(gc -> gc.getId() == groupId).findFirst().orElse(null);
-
-                    if (currentGroupChat == null) {
-                        out.writeObject("NOT_FOUND,404");
-                        out.flush();
-                        return;
-                    }
-
-                    List<GroupMember> currentGroupMembers = currentUserGroupMembers.stream()
-                            .filter(gm -> gm.getGroupId() == groupId).toList();
-
-                    boolean isMember = currentGroupMembers.stream()
-                            .anyMatch(m -> m.getUserId() == handler.id);
-
-                    if (!isMember) {
-                        out.writeObject("GROUP_NOT_ALLOWED,201");
-                        out.flush();
-                        return;
-                    }
-
-                    // valid -> spune OK, pornește handlerul de chat și return din această metodă
-                    out.writeObject("OK,200");
-                    out.flush();
-
-                    //new Thread(() -> handleClient(handler, currentGroupChat, currentGroupMembers)).start();
-                    handleClient(handler, currentGroupChat, currentGroupMembers);
-                    return;
-                }
-            }
-        } catch (EOFException | java.net.SocketException se) {
-            System.out.println("Client disconnected cleanly: " + handler.user.getUsername());
-            se.printStackTrace(System.out);
-            return;
-        } catch (IOException | ClassNotFoundException e) {
-            e.printStackTrace();
-            return;
-        }
-    }*/
-
-
-    /*public static void handleConversations(ClientHandler handler) {
-        Socket socket = handler.socket;
-        ObjectOutputStream out = handler.out;
-        ObjectInputStream in = handler.in;
-
-        try {
-            System.out.println("ENTERING HANDLE CONVERSATIONS FOR USER " + handler.id);
-
-            while (true) { // loop ca să putem asculta multiple cereri
-                Object request = in.readObject();
-                System.out.println("Server received: " + request);
-
-                if (request instanceof String && ((String) request).equalsIgnoreCase("GET_CONVERSATIONS")) {
-                    // ia datele din baza de date
-                    List<GroupChat> userGroupChats = Database.selectGroupChatsByUserId(handler.id);
-                    List<GroupMember> userGroupMembers = Database.selectGroupMembersByUserId(handler.id);
-
-                    // trimite mai întâi grupurile
-                    out.writeObject(userGroupChats);
-                    out.flush();
-
-                    // așteaptă confirmarea de la client
-                    Object response = in.readObject();
-                    if (response instanceof String && ((String) response).equalsIgnoreCase("OK")) {
-                        // trimite membri
-                        out.writeObject(userGroupMembers);
-                        out.flush();
-                    }
-                }
-            }
-        } catch (IOException | ClassNotFoundException e) {
-            System.out.println("Client disconnected or stream error: " + handler.user.getUsername());
-        }
-    }*/
-
     public static void handleLogin(Socket socket, ObjectOutputStream out,
                                    ObjectInputStream in){
-//        ObjectOutputStream out = null;
-//        ObjectInputStream in = null;
         try{
-//            out = new ObjectOutputStream(socket.getOutputStream());
-//            out.flush();
-//            in = new ObjectInputStream(socket.getInputStream());
-
             System.out.println("CLIENT TRYING TO CONNECT "+socket.getInetAddress());
 
             while (true) {
@@ -429,11 +259,11 @@ public class TcpServer {
                             ClientHandler handler = new ClientHandler(user, out, in, socket, user.getId());
                             clients.add(handler);
 
-                            List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
-                            List<GroupChat> currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
+                            //List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
+                            //List<GroupChat> currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
 
                             //test messages
-                            byte[] test = "hello".getBytes(StandardCharsets.UTF_8);
+                            /*byte[] test = "hello".getBytes(StandardCharsets.UTF_8);
                             GroupChat groupChat = new GroupChat(1,"Test", test);
                             //group member constrctor is (groupId, userId)
                             GroupMember member = new GroupMember(1,handler.id);
@@ -449,9 +279,7 @@ public class TcpServer {
                             groupMembers.add(memberFriend);
 
                             System.out.println("GROUP MEMEBERS HANDLE LOGIN TEST ");
-                            groupMembers.stream().forEach(System.out::println);
-
-                            //new Thread(() -> handleClient(handler, groupChat, groupMembers)).start();
+                            groupMembers.stream().forEach(System.out::println);*/
 
                             new Thread(()->handleConversations(handler)).start();
 
@@ -506,11 +334,12 @@ public class TcpServer {
 
                     ClientHandler handler = new ClientHandler(userData, out, in, socket, userData.getId());
                     clients.add(handler);
-                    List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
-                    List<GroupChat> currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
+
+                    //List<GroupMember> currentUserGroupMembers = Database.selectGroupMembersByUserId(handler.id);
+                    //List<GroupChat> currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
 
                     //test messages
-                    byte[] test = "hello".getBytes(StandardCharsets.UTF_8);
+                    /*byte[] test = "hello".getBytes(StandardCharsets.UTF_8);
                     GroupChat groupChat = new GroupChat(1,"Test", test);
                     //group member constrctor is (groupId, userId)
                     GroupMember member = new GroupMember(1,handler.id);
@@ -526,9 +355,7 @@ public class TcpServer {
                     groupMembers.add(memberFriend);
 
                     System.out.println("GROUP MEMEBERS HANDLE REGISTER TEST ");
-                    groupMembers.stream().forEach(System.out::println);
-
-                    //new Thread(() -> handleClient(handler, groupChat, groupMembers)).start();
+                    groupMembers.stream().forEach(System.out::println);*/
 
                     new Thread(()->handleConversations(handler)).start();
 
