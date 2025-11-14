@@ -30,6 +30,8 @@ public class Database {
                 "2VbHHVOhQajLbIJss2FkwzZOyMkXW6BCzkrD4Nue+QtwLPBN8/wsHjTaB1+JNPqcYyc=", System.currentTimeMillis());*/
         /*insertUser("user2","$argon2i$v=19$m=65536,t=3,p=2$1mrykwhmGo6va01bp45C1w$FV4ChiR+Y31WuhAyjUFdftIRxhuWIMb88e+ivK5Xur0",
                 "1i4Y6GRQqzkyE9A6B7NtrlRXy1/gqjuBe8FPnCdWKcxNy3cewFX+1sbTK3pfvsM8vI4=", System.currentTimeMillis());*/
+        /*insertUser("user3","$argon2i$v=19$m=65536,t=3,p=2$mwSOyb59h5biXPtf0dNg0A$Cgl9wFVeURUNKbQhF8TDfUDK6W/e0iSac8hcIe0ii1U",
+                "UBlPPo40x0okq7RNbmUjitrWwtnLG37YRZ0l4dByctpoWAZRliHsCKuUMAMI/vOOMLU=", System.currentTimeMillis());*/
         selectUsers();
     }
 
@@ -131,6 +133,27 @@ public class Database {
         }
 
         return userData;
+    }
+
+    public static List<String> selectUsersAddConversation(){
+        List<String> users = new ArrayList<>();
+
+        String query = "SELECT id, username FROM USERS";
+
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        var stmt = connection.createStatement()){
+
+            ResultSet rs = stmt.executeQuery(query);
+            while (rs.next()){
+                int id = rs.getInt("id");
+                String username = rs.getString("username");
+                users.add(id + "," + username);
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return users;
     }
 
     public static void createTableUserLogs(){
@@ -342,6 +365,32 @@ public class Database {
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public static GroupChat selectGroupChatByName(String groupChatName){
+        GroupChat groupChat = null;
+        String query = "SELECT * FROM GROUP_CHATS WHERE name=?";
+
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setString(1, groupChatName);
+
+            ResultSet rs = ps.executeQuery();
+
+            if(rs.next()){
+                int id = rs.getInt("id");
+                String name = rs.getString("name");
+                byte[] aesKey = rs.getBytes("aes_key");
+
+                groupChat = new GroupChat(id, name, aesKey);
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+
+        return groupChat;
     }
 
     public static void createTableMessages(){

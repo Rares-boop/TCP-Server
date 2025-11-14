@@ -15,6 +15,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Random;
 
 public class TcpServer {
     public static void main(String[] args){
@@ -100,22 +101,32 @@ public class TcpServer {
             System.out.println("--WAITING FOR RESPONSE--");
 
             while (true) {
-                byte[] msg = (byte[]) in.readObject();
-                System.out.println("Received from client " + handler.id + ": " +
-                        HexFormat.of().formatHex(msg));
+                Object msg;
 
-                Database.insertMessage(msg, System.currentTimeMillis(), handler.id,
-                        currentChat.getId());
+                msg = in.readObject();
+                if(msg instanceof byte[]) {
+                    System.out.println("Received from client " + handler.id + ": " +
+                            HexFormat.of().formatHex((byte[]) msg));
 
-                synchronized (clients) {
-                    for (var c : clients) {
-                        if (c.user.getId() == friendId) {
-                            System.out.println("SENDING TO CLIENT "+c.user.getId());
+                    Database.insertMessage((byte[]) msg, System.currentTimeMillis(), handler.id,
+                            currentChat.getId());
 
-                            c.out.writeObject(msg);
-                            c.out.flush();
+                    synchronized (clients) {
+                        for (var c : clients) {
+                            if (c.user.getId() == friendId) {
+                                System.out.println("SENDING TO CLIENT " + c.user.getId());
+
+                                c.out.writeObject(msg);
+                                c.out.flush();
+                            }
                         }
                     }
+                }
+                else if(msg instanceof String){
+                    System.out.println("Client " + handler.id + " paused receiving.");
+                    new Thread(()->handleConversations(handler)).start();
+
+                    return;
                 }
             }
 
@@ -152,10 +163,10 @@ public class TcpServer {
 
                 System.out.println("SENDING LIST GROUP CHAT "+currentUserGroupChats.size());
 
-                Object response;
+                /*Object response;
                 response = in.readObject();
 
-                System.out.println("RESPONSE FROM USER "+response);
+                System.out.println("RESPONSE FROM USER "+response);*/
 
                 /*out.writeObject(currentUserGroupMembers);
                 out.flush();
@@ -164,12 +175,12 @@ public class TcpServer {
             }
 
 
-            System.out.println("----REQUEST CONVERSATION----");
-
-            System.out.println("WAITING for GET_CONVERSATION from client " + handler.id);
             request = in.readObject();
             System.out.println("SERVER RECEIVED: " + request);
             if (((String) request).split(",")[0].equalsIgnoreCase("GET_CONVERSATION")) {
+                System.out.println("----REQUEST CONVERSATION----");
+                System.out.println("WAITING for GET_CONVERSATION from client " + handler.id);
+
                 int groupId = Integer.parseInt(((String) request).split(",")[1]);
 
                 GroupChat currentGroupChat = currentUserGroupChats.stream().filter(groupChat ->
@@ -203,8 +214,69 @@ public class TcpServer {
 
                             new Thread(() -> handleClient(handler, currentGroupChat, currentChatGroupMembers))
                                     .start();
+
+                            System.out.println("--RETURN FROM HANDLE CONVERSATION--");
                         }
                     }
+            }
+            else if(((String)request).equalsIgnoreCase("ADD_CONVERSATION")){
+                System.out.println("--ADD CONVERSATION LOGIC--");
+                List<String> users = Database.selectUsersAddConversation();
+                System.out.println("HANDLER ID "+handler.id);
+                users = users.stream().filter(user->
+                        Integer.parseInt(user.split(",")[0])!=handler.id).toList();
+                System.out.println("USERS ");
+                users.stream().forEach(System.out::println);
+
+                out.writeObject(users);
+                out.flush();
+
+                String newGroupChat = (String) in.readObject();
+                System.out.println("CLIENT NEW GROUP CHAT REQUEST "+newGroupChat);
+
+                int newGroupChatUserId = Integer.parseInt(newGroupChat.split(",")[0]);
+                String newGroupChatName = newGroupChat.split(",")[1];
+
+                //validare group
+                System.out.println("VALIDARE ");
+
+                List<GroupMember> myGroups = Database.selectGroupMembersByUserId(handler.id);
+                List<GroupMember> otherGroups = Database.selectGroupMembersByUserId(newGroupChatUserId);
+
+                List<Integer> commonGroupIds = myGroups.stream()
+                        .map(GroupMember::getGroupId)
+                        .filter(groupId -> otherGroups.stream()
+                                .anyMatch(gm -> gm.getGroupId() == groupId))
+                        .toList();;
+
+                if(!commonGroupIds.isEmpty()){
+                    System.out.println("GROUP ALREADY EXISTING ");
+
+                    out.writeObject("GROUP_EXISTS,201");
+                    out.flush();
+
+                }
+                else{
+                    SecureRandom secureRandom = new SecureRandom();
+                    byte[] test = secureRandom.generateSeed(20);
+                    Database.insertGroupChat(newGroupChatName, test);
+
+                    GroupChat newGroupChatDatabase = Database.selectGroupChatByName(newGroupChatName);
+
+                    if(newGroupChatDatabase != null){
+                        int id = newGroupChatDatabase.getId();
+
+                        Database.insertGroupMember(id, handler.id);
+                        Database.insertGroupMember(id, newGroupChatUserId);
+                    }
+
+
+                    //test
+                    //GroupChat testChat = new GroupChat("TEST ",test);
+
+                    out.writeObject(newGroupChatDatabase);
+                    out.flush();
+                }
             }
         } catch (IOException e) {
             //throw new RuntimeException(e);

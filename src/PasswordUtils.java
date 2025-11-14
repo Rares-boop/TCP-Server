@@ -7,7 +7,7 @@ public class PasswordUtils {
     public static SecureRandom secureRandom =  new SecureRandom();
     public static void main(String[] args){
         System.out.println("DA");
-        String password = "password2";
+        String password = "password3";
         String salt = generateSalt(50);
         String hashedPassword = hashPassword(password, salt);
         System.out.println("Salt "+salt);
