@@ -265,6 +265,32 @@ public class TcpServer {
                 } catch (IOException ignored) {
                 }
             }
+            else if(((String)request).split(",")[0].equalsIgnoreCase("DELETE")){
+                int chatId = Integer.parseInt(((String)request).split(",")[1]);
+                boolean result = Database.deleteGroupChatTransactional(chatId);
+                if(result){
+                    out.writeObject("OK");
+                    out.flush();
+                }
+                else{
+                    out.writeObject("NOT_EXECUTED");
+                    out.flush();
+                }
+            }
+            else if(((String)request).split(",")[0].equalsIgnoreCase("UPDATE")){
+                int chatId = Integer.parseInt(((String)request).split(",")[1]);
+                String newName = ((String)request).split(",")[2];
+
+                boolean result = Database.updateGroupChatName(chatId, newName);
+                if(result){
+                    out.writeObject("OK");
+                    out.flush();
+                }
+                else{
+                    out.writeObject("NOT_FOUND");
+                    out.flush();
+                }
+            }
         } catch (IOException e) {
             //throw new RuntimeException(e);
             clients.remove(handler);
@@ -378,7 +404,6 @@ public class TcpServer {
                     break;
                 }
             }
-
         } catch (IOException e) {
             throw new RuntimeException(e);
         } catch (ClassNotFoundException e) {

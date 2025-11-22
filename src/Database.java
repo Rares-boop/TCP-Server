@@ -282,6 +282,56 @@ public class Database {
         return  currentChatGroupMembers;
     }
 
+    /*public static boolean deleteGroupMembersByChatId(int chatId){
+        String query = "DELETE FROM GROUP_MEMBERS WHERE id_group = ?";
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1,chatId);
+            int rows = ps.executeUpdate();
+
+            return rows > 0;
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }*/
+
+    public static boolean deleteGroupChatTransactional(int chatId){
+        String deleteMessages = "DELETE FROM MESSAGES WHERE id_group=?";
+        String deleteGroupMembers = "DELETE FROM GROUP_MEMBERS WHERE id_group=?";
+
+        String deleteGroupChat = "DELETE FROM GROUP_CHATS WHERE id=?";
+        try(var connection = DriverManager.getConnection(connString, user, password)){
+            connection.setAutoCommit(false);
+
+            try(PreparedStatement psMessages = connection.prepareStatement(deleteMessages);
+            PreparedStatement psGroupMembers = connection.prepareStatement(deleteGroupMembers);
+            PreparedStatement psGroupChat = connection.prepareStatement(deleteGroupChat)){
+
+                psMessages.setInt(1, chatId);
+                psMessages.executeUpdate();
+
+                psGroupMembers.setInt(1, chatId);
+                psGroupMembers.executeUpdate();
+
+                psGroupChat.setInt(1, chatId);
+                int affectedRows = psGroupChat.executeUpdate();
+
+                connection.commit();
+                return affectedRows > 0;
+            }
+            catch (SQLException e){
+                connection.rollback();
+                throw e;
+            }finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     public static void createTableGroupChats(){
         try(var connection = DriverManager.getConnection(connString, user, password);
         var stmt = connection.createStatement()){
@@ -391,6 +441,22 @@ public class Database {
         }
 
         return groupChat;
+    }
+
+    public static boolean updateGroupChatName(int chatId, String newName){
+        String query = "UPDATE GROUP_CHATS SET name=? WHERE id=?";
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setString(1, newName);
+            ps.setInt(2, chatId);
+
+            int rows = ps.executeUpdate();
+            return rows > 0;
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public static void createTableMessages(){
