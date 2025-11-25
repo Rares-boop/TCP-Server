@@ -343,6 +343,16 @@ public class TcpServer {
                             ClientHandler handler = new ClientHandler(user, out, in, socket, user.getId());
                             clients.add(handler);
 
+                             boolean ok = Database.insertUserLog(handler.id, "LOGGED_IN", System.currentTimeMillis(),
+                                    handler.socket.getInetAddress().getHostAddress());
+
+                             if(ok){
+                                 System.out.println("LOG INSERTED ");
+                             }
+                             else{
+                                 System.out.println("LOG FAILED ");
+                             }
+
                             new Thread(()->handleConversations(handler)).start();
 
                             break;
@@ -350,10 +360,30 @@ public class TcpServer {
                         } else {
                             out.writeObject(response);
                             out.flush();
+
+                            boolean ok = Database.insertUserLog(-1 , "LOGIN_FAILED", System.currentTimeMillis(),
+                                    socket.getInetAddress().getHostAddress());
+
+                            if(ok){
+                                System.out.println("LOG INSERTED ");
+                            }
+                            else{
+                                System.out.println("LOG FAILED ");
+                            }
                         }
                     } else {
                         out.writeObject(response);
                         out.flush();
+
+                        boolean ok = Database.insertUserLog(-1 , "LOGIN_FAILED", System.currentTimeMillis(),
+                                socket.getInetAddress().getHostAddress());
+
+                        if(ok){
+                            System.out.println("LOG INSERTED ");
+                        }
+                        else{
+                            System.out.println("LOG FAILED ");
+                        }
                     }
                 }
             }
@@ -396,6 +426,16 @@ public class TcpServer {
 
                     ClientHandler handler = new ClientHandler(userData, out, in, socket, userData.getId());
                     clients.add(handler);
+
+                    boolean ok = Database.insertUserLog(handler.id, "REGISTERED", System.currentTimeMillis(),
+                            handler.socket.getInetAddress().getHostAddress());
+
+                    if(ok){
+                        System.out.println("LOG INSERTED ");
+                    }
+                    else{
+                        System.out.println("LOG FAILED ");
+                    }
 
                     new Thread(()->handleConversations(handler)).start();
 

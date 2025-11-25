@@ -4,6 +4,7 @@ import chat.Message;
 import chat.User;
 import io.github.cdimascio.dotenv.Dotenv;
 
+import javax.swing.*;
 import java.math.BigInteger;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -32,6 +33,7 @@ public class Database {
                 "1i4Y6GRQqzkyE9A6B7NtrlRXy1/gqjuBe8FPnCdWKcxNy3cewFX+1sbTK3pfvsM8vI4=", System.currentTimeMillis());*/
         /*insertUser("user3","$argon2i$v=19$m=65536,t=3,p=2$mwSOyb59h5biXPtf0dNg0A$Cgl9wFVeURUNKbQhF8TDfUDK6W/e0iSac8hcIe0ii1U",
                 "UBlPPo40x0okq7RNbmUjitrWwtnLG37YRZ0l4dByctpoWAZRliHsCKuUMAMI/vOOMLU=", System.currentTimeMillis());*/
+        //createTableExtras();
         selectUsers();
     }
 
@@ -172,6 +174,29 @@ public class Database {
                         """;
 
                 stmt.executeUpdate(query);
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static boolean insertUserLog(int userId, String actionType, long timestamp,
+                                     String ipAddress){
+        String query = """
+                INSERT INTO USER_LOGS(id_user, action_type, log_timestamp, ip_address)
+                VALUES(?, ?, ?, ?)
+                """;
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1, userId);
+            ps.setString(2, actionType);
+            ps.setLong(3, timestamp);
+            ps.setString(4, ipAddress);
+
+            int rows = ps.executeUpdate();
+
+            return rows > 0;
 
         } catch (SQLException e) {
             throw new RuntimeException(e);
@@ -520,6 +545,28 @@ public class Database {
             throw new RuntimeException(e);
         }
         return groupMessages;
+    }
+
+    public static void createTableExtras(){
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        var stmt = connection.createStatement()){
+
+            String query = """
+                CREATE TABLE IF NOT EXISTS EXTRAS(
+                id SERIAL PRIMARY KEY,
+                id_user INTEGER NOT NULL,
+                public_key_dh BYTEA,
+                session_key BYTEA,
+                public_key_dilithium BYTEA,
+                FOREIGN KEY(id_user) REFERENCES USERS(id) ON DELETE CASCADE
+                );
+                """;
+
+            stmt.executeUpdate(query);
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 }
 
