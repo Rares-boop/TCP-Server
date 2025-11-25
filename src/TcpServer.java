@@ -239,9 +239,7 @@ public class TcpServer {
 
                 }
                 else{
-                    SecureRandom secureRandom = new SecureRandom();
-                    byte[] test = secureRandom.generateSeed(20);
-                    Database.insertGroupChat(newGroupChatName, test);
+                    Database.insertGroupChat(newGroupChatName);
 
                     GroupChat newGroupChatDatabase = Database.selectGroupChatByName(newGroupChatName);
 
@@ -428,3 +426,4 @@ public class TcpServer {
     }
     static final List<ClientHandler> clients = new ArrayList<>();
 }
+

@@ -339,8 +339,7 @@ public class Database {
             String query = """
                     CREATE TABLE IF NOT EXISTS GROUP_CHATS(
                         id SERIAL PRIMARY KEY,
-                        name VARCHAR(200) NOT NULL,
-                        aes_key BYTEA NOT NULL
+                        name VARCHAR(200) NOT NULL
                     );
                     """;
 
@@ -362,9 +361,8 @@ public class Database {
             while (rs.next()){
                 int id = rs.getInt(1);
                 String name = rs.getString(2);
-                byte[] aesKey = rs.getBytes(3);
 
-                groupChats.add(new GroupChat(id, name, aesKey));
+                groupChats.add(new GroupChat(id, name));
             }
 
         } catch (SQLException e) {
@@ -376,7 +374,7 @@ public class Database {
     public static List<GroupChat> selectGroupChatsByUserId(int userId){
         List<GroupChat> currentUserGroupChats = new ArrayList<>();
         String query = """
-                SELECT GROUP_CHATS.id, GROUP_CHATS.name, GROUP_CHATS.aes_key
+                SELECT GROUP_CHATS.id, GROUP_CHATS.name
                 FROM GROUP_CHATS JOIN GROUP_MEMBERS ON
                 GROUP_CHATS.id = GROUP_MEMBERS.id_group
                 WHERE id_user=?""";
@@ -390,9 +388,8 @@ public class Database {
             while (rs.next()){
                 int id = rs.getInt(1);
                 String name = rs.getString(2);
-                byte[] aesKey = rs.getBytes(3);
 
-                currentUserGroupChats.add(new GroupChat(id, name, aesKey));
+                currentUserGroupChats.add(new GroupChat(id, name));
             }
         } catch (SQLException e) {
             throw new RuntimeException(e);
@@ -400,14 +397,13 @@ public class Database {
         return currentUserGroupChats;
     }
 
-    public static void insertGroupChat(String name, byte[] aesKey){
+    public static void insertGroupChat(String name){
         String query = """
-                INSERT INTO GROUP_CHATS(name, aes_key) VALUES(?, ?)""";
+                INSERT INTO GROUP_CHATS(name) VALUES(?)""";
         try(var connection =DriverManager.getConnection(connString, user, password);
         PreparedStatement ps = connection.prepareStatement(query)){
 
             ps.setString(1, name);
-            ps.setBytes(2, aesKey);
 
             ps.executeUpdate();
             System.out.println("GROUP CHAT INSERTED "+name);
@@ -431,9 +427,8 @@ public class Database {
             if(rs.next()){
                 int id = rs.getInt("id");
                 String name = rs.getString("name");
-                byte[] aesKey = rs.getBytes("aes_key");
 
-                groupChat = new GroupChat(id, name, aesKey);
+                groupChat = new GroupChat(id, name);
             }
 
         } catch (SQLException e) {
