@@ -157,136 +157,138 @@ public class TcpServer {
                 System.out.println("SENDING LIST GROUP CHAT "+currentUserGroupChats.size());
             }
 
-            request = in.readObject();
-            System.out.println("SERVER RECEIVED: " + request);
-            if (((String) request).split(",")[0].equalsIgnoreCase("GET_CONVERSATION")) {
-                System.out.println("----REQUEST CONVERSATION----");
-                System.out.println("WAITING for GET_CONVERSATION from client " + handler.id);
+            while (true) {
 
-                int groupId = Integer.parseInt(((String) request).split(",")[1]);
+                request = in.readObject();
+                System.out.println("SERVER RECEIVED: " + request);
+                if (((String) request).split(",")[0].equalsIgnoreCase("GET_CONVERSATION")) {
+                    System.out.println("----REQUEST CONVERSATION----");
+                    System.out.println("WAITING for GET_CONVERSATION from client " + handler.id);
 
-                GroupChat currentGroupChat = currentUserGroupChats.stream().filter(groupChat ->
-                        groupChat.getId() == groupId).findFirst().orElse(null);
+                    int groupId = Integer.parseInt(((String) request).split(",")[1]);
 
-                System.out.println("USER GROUP CHAT "+currentGroupChat.toString());
+                    GroupChat currentGroupChat = currentUserGroupChats.stream().filter(groupChat ->
+                            groupChat.getId() == groupId).findFirst().orElse(null);
 
-                if (currentGroupChat == null) {
-                    out.writeObject("NOT_FOUND,404");
-                    out.flush();
+                    System.out.println("USER GROUP CHAT " + currentGroupChat.toString());
 
-                    System.out.println("ENTER GROUP NOT FOUND ");
-                } else {
-                    List<GroupMember> currentChatGroupMembers = Database.selectGroupMembersByChatId(groupId);
-
-                    GroupMember userMember = currentChatGroupMembers.stream().filter(groupMember ->
-                            groupMember.getUserId() == handler.id).findFirst().orElse(null);
-
-                    System.out.println("ENTER GROUP FOUND ");
-
-                    if (userMember == null) {
-                        out.writeObject("GROUP_NOT_ALLOWED,201");
+                    if (currentGroupChat == null) {
+                        out.writeObject("NOT_FOUND,404");
                         out.flush();
 
-                        System.out.println("ENTER GROUP NOT ALLOWED ");
+                        System.out.println("ENTER GROUP NOT FOUND ");
                     } else {
-                        out.writeObject("OK,200");
+                        List<GroupMember> currentChatGroupMembers = Database.selectGroupMembersByChatId(groupId);
+
+                        GroupMember userMember = currentChatGroupMembers.stream().filter(groupMember ->
+                                groupMember.getUserId() == handler.id).findFirst().orElse(null);
+
+                        System.out.println("ENTER GROUP FOUND ");
+
+                        if (userMember == null) {
+                            out.writeObject("GROUP_NOT_ALLOWED,201");
+                            out.flush();
+
+                            System.out.println("ENTER GROUP NOT ALLOWED ");
+                        } else {
+                            out.writeObject("OK,200");
+                            out.flush();
+
+                            System.out.println("ENTERING OK LOGIC ");
+
+                            new Thread(() -> handleClient(handler, currentGroupChat, currentChatGroupMembers))
+                                    .start();
+
+                            System.out.println("--RETURN FROM HANDLE CONVERSATION--");
+                        }
+                    }
+                } else if (((String) request).equalsIgnoreCase("ADD_CONVERSATION")) {
+                    System.out.println("--ADD CONVERSATION LOGIC--");
+                    List<String> users = Database.selectUsersAddConversation();
+                    System.out.println("HANDLER ID " + handler.id);
+                    users = users.stream().filter(user ->
+                            Integer.parseInt(user.split(",")[0]) != handler.id).toList();
+                    System.out.println("USERS ");
+                    users.stream().forEach(System.out::println);
+
+                    out.writeObject(users);
+                    out.flush();
+
+                    String newGroupChat = (String) in.readObject();
+
+                    if(newGroupChat.equalsIgnoreCase("RST")){
+                        continue;
+                    }
+
+                    System.out.println("CLIENT NEW GROUP CHAT REQUEST " + newGroupChat);
+
+                    int newGroupChatUserId = Integer.parseInt(newGroupChat.split(",")[0]);
+                    String newGroupChatName = newGroupChat.split(",")[1];
+
+                    //validare group
+                    System.out.println("VALIDARE ");
+
+                    List<GroupMember> myGroups = Database.selectGroupMembersByUserId(handler.id);
+                    List<GroupMember> otherGroups = Database.selectGroupMembersByUserId(newGroupChatUserId);
+
+                    List<Integer> commonGroupIds = myGroups.stream()
+                            .map(GroupMember::getGroupId)
+                            .filter(groupId -> otherGroups.stream()
+                                    .anyMatch(gm -> gm.getGroupId() == groupId))
+                            .toList();
+                    ;
+
+                    if (!commonGroupIds.isEmpty()) {
+                        System.out.println("GROUP ALREADY EXISTING ");
+
+                        out.writeObject("GROUP_EXISTS,201");
                         out.flush();
 
-                        System.out.println("ENTERING OK LOGIC ");
+                    } else {
+                        Database.insertGroupChat(newGroupChatName);
 
-                        new Thread(() -> handleClient(handler, currentGroupChat, currentChatGroupMembers))
-                                .start();
+                        GroupChat newGroupChatDatabase = Database.selectGroupChatByName(newGroupChatName);
 
-                        System.out.println("--RETURN FROM HANDLE CONVERSATION--");
+                        if (newGroupChatDatabase != null) {
+                            int id = newGroupChatDatabase.getId();
+
+                            Database.insertGroupMember(id, handler.id);
+                            Database.insertGroupMember(id, newGroupChatUserId);
+                        }
+
+                        out.writeObject(newGroupChatDatabase);
+                        out.flush();
                     }
-                }
-            }
-            else if(((String)request).equalsIgnoreCase("ADD_CONVERSATION")){
-                System.out.println("--ADD CONVERSATION LOGIC--");
-                List<String> users = Database.selectUsersAddConversation();
-                System.out.println("HANDLER ID "+handler.id);
-                users = users.stream().filter(user->
-                        Integer.parseInt(user.split(",")[0])!=handler.id).toList();
-                System.out.println("USERS ");
-                users.stream().forEach(System.out::println);
+                } else if (((String) request).equalsIgnoreCase("LOGOUT")) {
+                    System.out.println("Client logged out: " + handler.id);
+                    clients.remove(handler);
 
-                out.writeObject(users);
-                out.flush();
-
-                String newGroupChat = (String) in.readObject();
-                System.out.println("CLIENT NEW GROUP CHAT REQUEST "+newGroupChat);
-
-                int newGroupChatUserId = Integer.parseInt(newGroupChat.split(",")[0]);
-                String newGroupChatName = newGroupChat.split(",")[1];
-
-                //validare group
-                System.out.println("VALIDARE ");
-
-                List<GroupMember> myGroups = Database.selectGroupMembersByUserId(handler.id);
-                List<GroupMember> otherGroups = Database.selectGroupMembersByUserId(newGroupChatUserId);
-
-                List<Integer> commonGroupIds = myGroups.stream()
-                        .map(GroupMember::getGroupId)
-                        .filter(groupId -> otherGroups.stream()
-                                .anyMatch(gm -> gm.getGroupId() == groupId))
-                        .toList();;
-
-                if(!commonGroupIds.isEmpty()){
-                    System.out.println("GROUP ALREADY EXISTING ");
-
-                    out.writeObject("GROUP_EXISTS,201");
-                    out.flush();
-
-                }
-                else{
-                    Database.insertGroupChat(newGroupChatName);
-
-                    GroupChat newGroupChatDatabase = Database.selectGroupChatByName(newGroupChatName);
-
-                    if(newGroupChatDatabase != null){
-                        int id = newGroupChatDatabase.getId();
-
-                        Database.insertGroupMember(id, handler.id);
-                        Database.insertGroupMember(id, newGroupChatUserId);
+                    try {
+                        socket.close();
+                    } catch (IOException ignored) {
                     }
+                } else if (((String) request).split(",")[0].equalsIgnoreCase("DELETE")) {
+                    int chatId = Integer.parseInt(((String) request).split(",")[1]);
+                    boolean result = Database.deleteGroupChatTransactional(chatId);
+                    if (result) {
+                        out.writeObject("OK");
+                        out.flush();
+                    } else {
+                        out.writeObject("NOT_EXECUTED");
+                        out.flush();
+                    }
+                } else if (((String) request).split(",")[0].equalsIgnoreCase("UPDATE")) {
+                    int chatId = Integer.parseInt(((String) request).split(",")[1]);
+                    String newName = ((String) request).split(",")[2];
 
-                    out.writeObject(newGroupChatDatabase);
-                    out.flush();
-                }
-            }
-            else if (((String) request).equalsIgnoreCase("LOGOUT")) {
-                System.out.println("Client logged out: " + handler.id);
-                clients.remove(handler);
-
-                try {
-                    socket.close();
-                } catch (IOException ignored) {
-                }
-            }
-            else if(((String)request).split(",")[0].equalsIgnoreCase("DELETE")){
-                int chatId = Integer.parseInt(((String)request).split(",")[1]);
-                boolean result = Database.deleteGroupChatTransactional(chatId);
-                if(result){
-                    out.writeObject("OK");
-                    out.flush();
-                }
-                else{
-                    out.writeObject("NOT_EXECUTED");
-                    out.flush();
-                }
-            }
-            else if(((String)request).split(",")[0].equalsIgnoreCase("UPDATE")){
-                int chatId = Integer.parseInt(((String)request).split(",")[1]);
-                String newName = ((String)request).split(",")[2];
-
-                boolean result = Database.updateGroupChatName(chatId, newName);
-                if(result){
-                    out.writeObject("OK");
-                    out.flush();
-                }
-                else{
-                    out.writeObject("NOT_FOUND");
-                    out.flush();
+                    boolean result = Database.updateGroupChatName(chatId, newName);
+                    if (result) {
+                        out.writeObject("OK");
+                        out.flush();
+                    } else {
+                        out.writeObject("NOT_FOUND");
+                        out.flush();
+                    }
                 }
             }
         } catch (IOException e) {
