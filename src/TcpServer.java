@@ -27,31 +27,40 @@ public class TcpServer {
         try(ServerSocket serverSocket = new ServerSocket(15555)){
             while (true){
                 Socket clientSocket = serverSocket.accept();
-                ObjectOutputStream out =null;
-                ObjectInputStream in = null;
-                try{
-                    out = new ObjectOutputStream(clientSocket.getOutputStream());
-                    in = new ObjectInputStream(clientSocket.getInputStream());
-
-                    String request = (String)in.readObject();
-
-                    if(request.equalsIgnoreCase("GET_LOGIN")){
-                        ObjectOutputStream finalOut = out;
-                        ObjectInputStream finalIn = in;
-                        new Thread(()->handleLogin(clientSocket, finalOut, finalIn)).start();
-                    }
-                    else if(request.equalsIgnoreCase("GET_REGISTER")){
-                        ObjectOutputStream finalOut1 = out;
-                        ObjectInputStream finalIn1 = in;
-                        new Thread(()->handleRegister(clientSocket, finalOut1, finalIn1)).start();
-                    }
-                } catch (ClassNotFoundException e) {
-                    throw new RuntimeException(e);
-                }
+                new Thread(()->handleConnectionSetup(clientSocket)).start();
             }
         } catch (IOException e) {
-            System.out.println("CATCH TCP SERVER");
-            throw new RuntimeException(e);
+            System.out.println("TCP SERVER ERROR PORT 15555 MIGHT BE IN USE ");
+            //throw new RuntimeException(e);
+        }
+    }
+
+    public static void handleConnectionSetup(Socket clientSocket){
+        ObjectOutputStream out = null;
+        ObjectInputStream in = null;
+        try{
+            out = new ObjectOutputStream(clientSocket.getOutputStream());
+            in = new ObjectInputStream(clientSocket.getInputStream());
+
+            String request = (String)in.readObject();
+
+            if(request.equalsIgnoreCase("GET_LOGIN")){
+                ObjectOutputStream finalOut = out;
+                ObjectInputStream finalIn = in;
+                new Thread(()->handleLogin(clientSocket, finalOut, finalIn)).start();
+            }
+            else if(request.equalsIgnoreCase("GET_REGISTER")){
+                ObjectOutputStream finalOut1 = out;
+                ObjectInputStream finalIn1 = in;
+                new Thread(()->handleRegister(clientSocket, finalOut1, finalIn1)).start();
+            }
+            else{
+                clientSocket.close();
+            }
+
+        } catch (Exception e) {
+            System.out.println("Connection setup failed: " + e.getMessage());
+            try { clientSocket.close(); } catch (IOException ex) {}
         }
     }
 
@@ -137,6 +146,9 @@ public class TcpServer {
 
         } catch (IOException | ClassNotFoundException e) {
             System.out.println("Client disconnected or reset connection: " + handler.user.getUsername());
+            synchronized (clients){
+                clients.remove(handler);
+            }
         }
     }
 
@@ -280,7 +292,9 @@ public class TcpServer {
                     }
                 } else if (((String) request).equalsIgnoreCase("LOGOUT")) {
                     System.out.println("Client logged out: " + handler.id);
-                    clients.remove(handler);
+                    synchronized (clients) {
+                        clients.remove(handler);
+                    }
 
                     try {
                         socket.close();
@@ -312,10 +326,16 @@ public class TcpServer {
             }
         } catch (IOException e) {
             //throw new RuntimeException(e);
-            clients.remove(handler);
+            synchronized (clients) {
+                clients.remove(handler);
+            }
             System.out.println("Client disconnected cleanly: " + handler.user.getUsername());
         } catch (ClassNotFoundException e) {
-            throw new RuntimeException(e);
+            //throw new RuntimeException(e);
+            System.out.println("CLASS NOT FOUND IN HANDLE CONVERSATIONS ");
+            synchronized (clients){
+                clients.remove(handler);
+            }
         }
     }
 
@@ -362,7 +382,9 @@ public class TcpServer {
 
                             //adaugare in client handler
                             ClientHandler handler = new ClientHandler(user, out, in, socket, user.getId());
-                            clients.add(handler);
+                            synchronized (clients) {
+                                clients.add(handler);
+                            }
 
                              boolean ok = Database.insertUserLog(handler.id, "LOGGED_IN", System.currentTimeMillis(),
                                     handler.socket.getInetAddress().getHostAddress());
@@ -446,7 +468,9 @@ public class TcpServer {
                     out.flush();
 
                     ClientHandler handler = new ClientHandler(userData, out, in, socket, userData.getId());
-                    clients.add(handler);
+                    synchronized (clients) {
+                        clients.add(handler);
+                    }
 
                     boolean ok = Database.insertUserLog(handler.id, "REGISTERED", System.currentTimeMillis(),
                             handler.socket.getInetAddress().getHostAddress());
@@ -464,9 +488,11 @@ public class TcpServer {
                 }
             }
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            //throw new RuntimeException(e);
+            System.out.println("IO EXCEPTION HANDLE REGISTER ERROR ");
         } catch (ClassNotFoundException e) {
-            throw new RuntimeException(e);
+            //throw new RuntimeException(e);
+            System.out.println("CLASS NOT FOUND HANDLE REGISTER ERROR ");
         }
     }
 
