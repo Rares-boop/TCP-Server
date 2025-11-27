@@ -124,7 +124,12 @@ public class TcpServer {
                 }
                 else if(msg instanceof String){
                     System.out.println("Client " + handler.id + " paused receiving.");
-                    new Thread(()->handleConversations(handler)).start();
+                    //new Thread(()->handleConversations(handler)).start();
+
+                    handler.out.writeObject("STOPPED_LISTENING");
+                    handler.out.flush();
+
+                    System.out.println("SERVER STOPPED LISTENING FOR MESSAGES ");
 
                     return;
                 }
@@ -196,10 +201,24 @@ public class TcpServer {
 
                             System.out.println("ENTERING OK LOGIC ");
 
-                            new Thread(() -> handleClient(handler, currentGroupChat, currentChatGroupMembers))
-                                    .start();
+                            /*new Thread(() -> handleClient(handler, currentGroupChat, currentChatGroupMembers))
+                                    .start();*/
+                            //break;
+
+                            handleClient(handler, currentGroupChat, currentChatGroupMembers);
+                            currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
 
                             System.out.println("--RETURN FROM HANDLE CONVERSATION--");
+
+                            request = in.readObject();
+                            if(request instanceof String && ((String) request).equalsIgnoreCase
+                                    ("GET_CONVERSATIONS")){
+                                out.writeObject(currentUserGroupChats);
+                                out.flush();
+
+                                System.out.println("SENDING LIST GROUP CHAT "+currentUserGroupChats.size());
+                            }
+                            System.out.println("FIRST REQUEST "+(String)request);
                         }
                     }
                 } else if (((String) request).equalsIgnoreCase("ADD_CONVERSATION")) {
@@ -216,7 +235,7 @@ public class TcpServer {
 
                     String newGroupChat = (String) in.readObject();
 
-                    if(newGroupChat.equalsIgnoreCase("RST")){
+                    if (newGroupChat.equalsIgnoreCase("RST")) {
                         continue;
                     }
 
