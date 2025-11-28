@@ -47,12 +47,12 @@ public class TcpServer {
             if(request.equalsIgnoreCase("GET_LOGIN")){
                 ObjectOutputStream finalOut = out;
                 ObjectInputStream finalIn = in;
-                new Thread(()->handleLogin(clientSocket, finalOut, finalIn)).start();
+                handleLogin(clientSocket, finalOut, finalIn);
             }
             else if(request.equalsIgnoreCase("GET_REGISTER")){
                 ObjectOutputStream finalOut1 = out;
                 ObjectInputStream finalIn1 = in;
-                new Thread(()->handleRegister(clientSocket, finalOut1, finalIn1)).start();
+                handleRegister(clientSocket, finalOut1, finalIn1);
             }
             else{
                 clientSocket.close();
@@ -133,7 +133,6 @@ public class TcpServer {
                 }
                 else if(msg instanceof String){
                     System.out.println("Client " + handler.id + " paused receiving.");
-                    //new Thread(()->handleConversations(handler)).start();
 
                     handler.out.writeObject("STOPPED_LISTENING");
                     handler.out.flush();
@@ -237,8 +236,11 @@ public class TcpServer {
                     System.out.println("--ADD CONVERSATION LOGIC--");
                     List<String> users = Database.selectUsersAddConversation();
                     System.out.println("HANDLER ID " + handler.id);
-                    users = users.stream().filter(user ->
-                            Integer.parseInt(user.split(",")[0]) != handler.id).toList();
+                    users = users.stream().filter(user -> {
+                        int uid = Integer.parseInt(user.split(",")[0]);
+                        return uid != handler.id && uid != -1;
+                    }).toList();
+
                     System.out.println("USERS ");
                     users.stream().forEach(System.out::println);
 
@@ -396,8 +398,7 @@ public class TcpServer {
                                  System.out.println("LOG FAILED ");
                              }
 
-                            new Thread(()->handleConversations(handler)).start();
-
+                            handleConversations(handler);
                             break;
 
                         } else {
@@ -482,8 +483,7 @@ public class TcpServer {
                         System.out.println("LOG FAILED ");
                     }
 
-                    new Thread(()->handleConversations(handler)).start();
-
+                    handleConversations(handler);
                     break;
                 }
             }
