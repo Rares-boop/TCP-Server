@@ -117,9 +117,6 @@ public class TcpServer {
                     System.out.println("Received from client " + handler.id + ": " +
                             HexFormat.of().formatHex((byte[]) msg));
 
-//                    Database.insertMessage((byte[]) msg, System.currentTimeMillis(), handler.id,
-//                            currentChat.getId());
-
                     byte[] content = (byte[]) msg;
                     long timestamp = System.currentTimeMillis();
 
@@ -147,17 +144,83 @@ public class TcpServer {
                     }
                 }
                 else if(msg instanceof String){
-                    System.out.println("Client " + handler.id + " paused receiving.");
+                    String command = (String)msg;
 
-                    handler.out.writeObject("STOPPED_LISTENING");
-                    handler.out.flush();
+                    System.out.println("COMMAND "+command);
 
-                    System.out.println("SERVER STOPPED LISTENING FOR MESSAGES ");
+                    if(command.equalsIgnoreCase("PAUSE_CONVERSATION")) {
+                        System.out.println("Client " + handler.id + " paused receiving.");
 
-                    return;
+                        handler.out.writeObject("STOPPED_LISTENING");
+                        handler.out.flush();
+
+                        System.out.println("SERVER STOPPED LISTENING FOR MESSAGES ");
+
+                        return;
+                    } else if (command.startsWith("CMD_EDIT")) {
+                        System.out.println("CMD_EDIT ENTER ");
+                        int messageId = Integer.parseInt(command.split(",")[1]);
+                        System.out.println("MESSAGE TO BE EDITED "+messageId);
+
+                        Object newByteContent = in.readObject();
+
+                        if(newByteContent instanceof byte[]){
+                            boolean updated = Database.updateMessageById(messageId, (byte[])newByteContent);
+
+                            if(updated) {
+                                String broadcast = "BCST_EDIT," + messageId;
+                                synchronized (clients) {
+                                    for (var c : clients) {
+                                        if (c.user.getId() == friendId || c.user.getId() == handler.id) {
+                                            try {
+                                                c.out.writeObject(broadcast);
+                                                c.out.flush();
+
+                                                c.out.writeObject(newByteContent);
+                                                c.out.flush();
+                                            } catch (Exception e) {
+//                                            throw new RuntimeException(e);
+                                                System.out.println("EXCEPTION EDIT MESSAGES ");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else{
+                                System.out.println("DATABASE EDIT ERROR ");
+                            }
+                        }
+                    }
+                    else if(command.startsWith("CMD_DELETE")){
+                        System.out.println("CMD_DELETE ENTER ");
+                        int messageId = Integer.parseInt(command.split(",")[1]);
+                        System.out.println("MESSAGE ID TO BE DELETED "+messageId);
+
+                        boolean deleted = Database.deleteMessageById(messageId);
+
+                        if(deleted){
+                            String broadcast = "BCST_DELETE,"+messageId;
+                            System.out.println(broadcast);
+                            synchronized (clients){
+                                for(var c :clients){
+                                    if(c.user.getId() == friendId || c.user.getId() == handler.id){
+                                        try{
+                                            c.out.writeObject(broadcast);
+                                            c.out.flush();
+                                        } catch (IOException e) {
+//                                            throw new RuntimeException(e);
+                                            System.out.println("EXCEPTION DELETE MESSAGES ");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else{
+                            System.out.println("DATABASE DELETE ERROR ");
+                        }
+                    }
                 }
             }
-
         } catch (IOException | ClassNotFoundException e) {
             System.out.println("Client disconnected or reset connection: " + handler.user.getUsername());
             synchronized (clients){

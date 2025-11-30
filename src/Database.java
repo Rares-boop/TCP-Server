@@ -574,6 +574,45 @@ public class Database {
         return groupMessages;
     }
 
+    public static boolean updateMessageById(int id, byte[] newContent){
+        String query = """
+                UPDATE MESSAGES SET content=? WHERE id=?;
+                """;
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setBytes(1,newContent);
+            ps.setInt(2,id);
+
+            int rows = ps.executeUpdate();
+
+            return rows > 0;
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public static boolean deleteMessageById(int id){
+        String query = """
+                DELETE FROM MESSAGES WHERE id=?
+                """;
+        try(var connection = DriverManager.getConnection(connString, user, password);
+        PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setInt(1, id);
+
+            int rows = ps.executeUpdate();
+
+            return rows > 0;
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
     public static void createTableExtras(){
         try(var connection = DriverManager.getConnection(connString, user, password);
         var stmt = connection.createStatement()){
