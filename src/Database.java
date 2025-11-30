@@ -523,6 +523,33 @@ public class Database {
         }
     }
 
+    public static int insertMessageReturningId(byte[] content, long timestamp, int senderId, int groupId){
+        int id = -1;
+        String query = """
+                INSERT INTO MESSAGES(content, log_timestamp, id_sender, id_group)
+                VALUES(?,?,?,?) RETURNING id;
+                """;
+        try(var connection = DriverManager.getConnection(connString, user, password);
+            PreparedStatement ps = connection.prepareStatement(query)){
+
+            ps.setBytes(1, content);
+            ps.setLong(2, timestamp);
+            ps.setInt(3, senderId);
+            ps.setInt(4, groupId);
+
+            ResultSet rs = ps.executeQuery();
+            if(rs.next()){
+                id = rs.getInt(1);
+            }
+
+            System.out.println("Message inserted sucessfully ");
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return id;
+    }
+
     public static List<Message> selectMessagesByGroup(int groupId){
         List<Message> groupMessages = new ArrayList<>();
         String query = "SELECT * FROM MESSAGES WHERE id_group=?";

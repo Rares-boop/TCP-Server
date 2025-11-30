@@ -117,15 +117,30 @@ public class TcpServer {
                     System.out.println("Received from client " + handler.id + ": " +
                             HexFormat.of().formatHex((byte[]) msg));
 
-                    Database.insertMessage((byte[]) msg, System.currentTimeMillis(), handler.id,
-                            currentChat.getId());
+//                    Database.insertMessage((byte[]) msg, System.currentTimeMillis(), handler.id,
+//                            currentChat.getId());
+
+                    byte[] content = (byte[]) msg;
+                    long timestamp = System.currentTimeMillis();
+
+                    int insertedMessageId = Database.insertMessageReturningId(content, timestamp,
+                            handler.id, currentChat.getId());
+
+                    Message fullMessageSent = new Message(insertedMessageId, content, timestamp,
+                            handler.id, currentChat.getId());
 
                     synchronized (clients) {
                         for (var c : clients) {
                             if (c.user.getId() == friendId) {
                                 System.out.println("SENDING TO CLIENT " + c.user.getId());
 
-                                c.out.writeObject(msg);
+                                c.out.writeObject(fullMessageSent);
+                                c.out.flush();
+                            }
+                            else if(c.user.getId() == handler.id){
+                                System.out.println("LOOPBACK MESSAGE TO CLIENT "+c.user.getId());
+
+                                c.out.writeObject(fullMessageSent);
                                 c.out.flush();
                             }
                         }
@@ -288,6 +303,9 @@ public class TcpServer {
                             Database.insertGroupMember(id, handler.id);
                             Database.insertGroupMember(id, newGroupChatUserId);
                         }
+
+                        //revalidare currentUserGroupChats
+                        currentUserGroupChats = Database.selectGroupChatsByUserId(handler.id);
 
                         out.writeObject(newGroupChatDatabase);
                         out.flush();
